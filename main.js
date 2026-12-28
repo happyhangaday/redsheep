@@ -19,7 +19,7 @@ const ERASE_TIME = 2400;                     // 나머지 양이 다 지워지�
 const COLORS = [
   { name: '기본', background: '#fbf8f2', ink: '#d6261c' },
   { name: '레드', background: '#d6261c', ink: '#fbf8f2' },
-  { name: '먹색', background: '#2b2a28', ink: '#fbf8f2' },
+  { name: '검정', background: '#000000', ink: '#ffffff' },
 ];
 
 // 저장 이미지의 종류
