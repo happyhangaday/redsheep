@@ -1065,6 +1065,13 @@ const downloadEl = find('.download');
 const gridEl = find('.grid');
 const messageEl = find('.message');
 const saveAllButton = find('.save-all');
+const outsideButton = find('.open-outside');
+const captureEl = find('.capture');
+
+// 안드로이드의 인스타, 카톡 같은 앱 안에서는 이미지 저장이 막혀 있음
+const { userAgent } = navigator;
+const isBlockedApp = /Android/i.test(userAgent)
+  && /; wv\)|Instagram|Barcelona|FBAN|FBAV|KAKAOTALK|NAVER\(|Line\//i.test(userAgent);
 
 const SAVE_ICON = `
   <svg viewBox="0 0 24 24">
@@ -1081,6 +1088,8 @@ async function openDownload() {
 
   messageEl.textContent = '';
   saveAllButton.hidden = false;
+  outsideButton.hidden = true;
+  forgetFortune();
   gridEl.className = 'grid';
   gridEl.replaceChildren(createTabs(), ...COLORS.map(createCard));
 
@@ -1179,8 +1188,86 @@ function showLarge(indexes, blobs) {
     const image = new Image();
     image.alt = `${COLORS[i].name} 이미지`;
     image.src = URL.createObjectURL(blobs[n]);
+    if (isBlockedApp) image.onclick = () => showCapture(image.src, COLORS[i].background);
     return image;
   }));
+  if (isBlockedApp) showWayOut();
+}
+
+/* ---------- 저장이 막힌 앱: 보던 운세 그대로 크롬에서 열기 ---------- */
+
+function showWayOut() {
+  rememberFortune();
+  gridEl.classList.add('blocked');
+  outsideButton.hidden = false;
+  messageEl.textContent = '이 앱 안에서는 저장이 막혀 있어요\n크롬에서 열면 지금 운세 그대로 저장돼요';
+}
+
+// 주소 끝에 운세 번호와 이미지 종류를 적어 둠. 앱의 메뉴로 열어도 같은 운세가 나옴
+function rememberFortune() {
+  const number = FORTUNES.indexOf(hero.fortune) + 1;
+  history.replaceState(null, '', `#sheep-${number}-${format}`);
+}
+
+function forgetFortune() {
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+}
+
+outsideButton.onclick = () => {
+  const { href, host, pathname, search, hash } = location;
+  const isKakao = /KAKAOTALK/i.test(userAgent);
+  // intent 주소에는 #을 한 번만 쓸 수 있어서, 운세 번호는 ?로 바꿔 보냄
+  const query = `${search ? `${search}&` : '?'}open=${hash.slice(1)}`;
+  location.href = isKakao
+    ? `kakaotalk://web/openExternal?url=${encodeURIComponent(href)}`
+    : `intent://${host}${pathname}${query}#Intent;scheme=https;package=com.android.chrome;end`;
+
+  // 열리지 않는 앱에서는 다른 방법을 알려줌
+  setTimeout(() => {
+    if (document.hidden || outsideButton.hidden) return;
+    messageEl.textContent = '안 열리면 ⋮ 메뉴에서 다른 브라우저로 열어 주세요\n이미지를 누르면 캡처하기 좋게 커져요';
+  }, 1500);
+};
+
+function showCapture(src, background) {
+  const image = new Image();
+  image.alt = '';
+  image.src = src;
+  captureEl.replaceChildren(image);
+  captureEl.style.background = background;
+  captureEl.hidden = false;
+}
+captureEl.onclick = () => { captureEl.hidden = true; };
+
+// 크롬에서 열렸을 때: 양을 다시 고르지 않고, 보던 운세의 저장 화면부터 보여줌
+function openRemembered() {
+  const [, number, kind] = `${location.search}${location.hash}`.match(/sheep-(\d+)-([0-2])/) ?? [];
+  const fortune = FORTUNES[number - 1];
+  if (!fortune) return false;
+  history.replaceState(null, '', location.pathname);
+
+  const sheep = flock.find(({ isLamb }) => !isLamb);
+  for (const other of flock) other.isGone = other !== sheep;
+  Object.assign(sheep, {
+    homeX: sheep.homeX ?? sheep.x, homeY: sheep.y, isRed: true, direction: 1, fortune, fontsReady: loadFonts(fortune),
+  }, cornerOf(sheep));
+  hold(sheep, 0, 0);
+  hero = sheep;
+  format = Number(kind);
+
+  titleEl.classList.add('erased');
+  bylineEl.classList.add('erased');
+  stage.classList.toggle('no-year', fortune.startsWith('2027'));
+  const resize = () => {
+    if (hero === sheep) fortuneEl.style.fontSize = `${fortuneSize(fortune.split('|')) / 3.6}cqw`;
+  };
+  resize();
+  sheep.fontsReady.then(resize);
+  writeLines(fortuneEl, fortune);
+  hasTyped = hasArrived = true;
+  finishFortune();
+  openDownload();
+  return true;
 }
 
 find('.open-download').onclick = openDownload;
@@ -1338,6 +1425,7 @@ function layout() {
   if (needsFlock) {
     reset();
     createFlock();
+    if (isFirst && openRemembered()) return;
     if (isFirst && !reducedMotion) {         // 처음 열면 한 마리씩 나타남
       for (const sheep of flock) sheep.isGone = true;
       bringBack(1000, 20, 150);
