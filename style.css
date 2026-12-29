@@ -145,6 +145,46 @@ svg {
   min-height: 1.1em;
 }
 
+/* 잉크 자국을 넣은 글자 (main.js의 stampText). 원래 글자와 같은 자리에 겹침 */
+.ink {
+  position: absolute;
+  top: 15cqw;
+  left: 5cqw;
+  margin: -.1333em;                          /* 글자 둘레의 여백 (PAD ÷ EM) */
+  color: var(--red);
+  pointer-events: none;
+}
+
+.title + .ink {
+  font-size: 17.2cqw;
+}
+
+.inked .title,
+.inked .fortune {
+  color: transparent;
+}
+
+/* 작은 글씨는 장평 90% */
+.header > span,
+.download-header > span,
+.actions,
+.tabs,
+.message,
+.save-all span {
+  transform: scaleX(.9);
+}
+
+.header > :first-child,
+.download-header > span,
+.actions,
+.tabs {
+  transform-origin: left;
+}
+
+.header > .byline {
+  transform-origin: right;
+}
+
 /* 타이핑 커서 */
 .caret::after {
   content: "";
@@ -152,7 +192,7 @@ svg {
   width: .055em;
   height: .82em;
   margin-left: .07em;
-  background: currentColor;
+  background: var(--red);
   vertical-align: -.07em;
 }
 

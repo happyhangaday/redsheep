@@ -43,7 +43,7 @@ const SHEEP_CELL = 480;                      // 어른 양 한 칸의 크기(px)
 const LAMB_CELL = 320;                       // 새끼양 한 칸의 크기(px)
 const FOOT = 1090 / 1200;                    // 한 칸 안에서 발이 닿는 높이
 
-const IMAGE_NAMES = ['sheep', 'sheep-red', 'sheep-red-walk', 'lamb', 'lamb-red', 'stamp'];
+const IMAGE_NAMES = ['sheep', 'sheep-red', 'sheep-red-walk', 'lamb', 'lamb-red', 'stamp', 'ink'];
 const images = {};
 const masks = {};                            // 그림이 있는 자리인지 확인하는 작은 사본
 
@@ -212,7 +212,9 @@ function walkTo(sheep, distance, sequence) {
 function decide(sheep) {
   if (sheep.isLamb) return decideLamb(sheep);
 
-  const chance = sheep.stays ? .7 : Math.random();
+  // 자리를 지키는 양은 쉬다가 가끔만 정면을 봄
+  if (sheep.stays && Math.random() < .5) return rest(sheep, random(2000, 5000));
+  const chance = sheep.stays ? .75 : Math.random();
 
   if (sheep.mode === 'sitting') {
     sheep.mode = 'busy';
@@ -229,9 +231,9 @@ function decide(sheep) {
   }
 
   sheep.mode = 'busy';
-  if (chance < .7) {
+  if (chance < .75) {
     play(sheep, HEAD_DOWN, () => graze(sheep, randomInt(2, 4)));
-  } else if (chance < .88) {
+  } else if (chance < .84) {
     play(sheep, LOOK, () => hold(sheep, 4, 3, random(900, 2600), () => lookAway(sheep)));
   } else {
     play(sheep, SIT_DOWN, () => sit(sheep));
@@ -456,11 +458,11 @@ function pathHeight({ x, path, pathX }) {
 // 처음부터 저마다 다른 행동을 하고 있도록
 function startMoving(sheep) {
   const chance = sheep.stays ? 0 : Math.random();
-  if (sheep.isLamb || chance < .45) {
+  if (sheep.isLamb || chance < .5) {
     rest(sheep, random(200, 5000));
-  } else if (chance < .65) {
+  } else if (chance < .7) {
     sit(sheep);
-  } else if (chance < .85) {
+  } else if (chance < .92) {
     graze(sheep, randomInt(2, 5));
   } else {
     sheep.mode = 'busy';
@@ -727,10 +729,112 @@ function eraseTitle(time, hideYear) {
 }
 
 /* ================================================================
-   9. 운세
+   9. 잉크 자국: 큰 글씨를 양처럼 판화로 찍은 듯이 그림
    ================================================================ */
 
 const FONT = "'Inter Tight', Pretendard, sans-serif";
+const NARROW = .9;                           // 작은 글씨의 장평
+const EM = 240;                              // 자국을 만들 때의 글자 크기(px)
+const PAD = 32;                              // 글자 둘레의 여백(px)
+
+// baseline: 첫 줄의 글자 밑선, leading: 줄 간격, spacing: 자간 (모두 글자 크기 1 기준)
+const TITLE_STYLE = { weight: 600, baseline: .814, leading: .9, spacing: -.05 };
+const FORTUNE_STYLE = { weight: 700, baseline: .94, leading: 1.1, spacing: -.02 };
+
+let grain = null;                            // 자국 무늬. 빨강 = 가장자리, 초록 = 잉크가 빠진 곳
+
+function loadGrain() {
+  const { width, height: grainHeight } = images.ink;
+  const sheet = document.createElement('canvas');
+  sheet.width = width;
+  sheet.height = grainHeight;
+  const pen = sheet.getContext('2d', { willReadFrequently: true });
+  pen.drawImage(images.ink, 0, 0);
+  try {
+    grain = { size: width, data: pen.getImageData(0, 0, width, grainHeight).data };
+  } catch {
+    // 파일을 더블클릭해서 열면 무늬를 읽지 못함. 이때는 매끈한 글자로 보여줌
+  }
+}
+
+// 글자를 살짝 뭉갠 뒤 무늬를 섞어, 가장자리는 거칠고 군데군데 잉크가 빠지게 함
+function inkText(lines, style, color) {
+  const image = document.createElement('canvas');
+  const pen = image.getContext('2d', { willReadFrequently: true });
+  const font = `${style.weight} ${EM}px ${FONT}`;
+  pen.font = font;
+  const place = (line, i) => pen.measureText(line.slice(0, i)).width + i * style.spacing * EM;
+  image.width = Math.ceil(Math.max(1, ...lines.map(line => place(line, line.length)))) + PAD * 2;
+  image.height = Math.ceil(EM * style.leading * lines.length) + PAD * 2;
+
+  pen.font = font;                           // 크기를 바꾸면 설정이 지워져서 다시 넣음
+  pen.fillStyle = color;
+  lines.forEach((line, row) => [...line].forEach((letter, i) => {
+    pen.fillText(letter, PAD + place(line, i), PAD + EM * (style.baseline + row * style.leading));
+  }));
+
+  const { width, height: imageHeight } = image;
+  const picture = pen.getImageData(0, 0, width, imageHeight);
+  const { data } = picture;
+  let shape = new Float32Array(width * imageHeight);
+  let blurred = new Float32Array(shape.length);
+  for (let i = 0; i < shape.length; i++) shape[i] = data[i * 4 + 3];
+
+  for (let pass = 0; pass < 6; pass++) {
+    const step = pass % 2 ? width : 1;
+    for (let i = width; i < shape.length - width; i++) {
+      blurred[i] = (shape[i - step] + shape[i] + shape[i + step]) / 3;
+    }
+    [shape, blurred] = [blurred, shape];
+  }
+
+  pen.fillRect(0, 0, width, imageHeight);
+  const solid = pen.getImageData(0, 0, width, imageHeight);
+  for (let y = 0, i = 0; y < imageHeight; y++) {
+    for (let x = 0; x < width; x++, i++) {
+      if (shape[i] < 1) {
+        solid.data[i * 4 + 3] = 0;
+        continue;
+      }
+      const g = ((y % grain.size) * grain.size + x % grain.size) * 4;
+      const edge = (grain.data[g] - 128) / 400;
+      const amount = clamp((shape[i] / 255 + edge - .5) * 5 + .5);
+      solid.data[i * 4 + 3] = amount * grain.data[g + 1];
+    }
+  }
+  pen.putImageData(solid, 0, 0);
+  return image;
+}
+
+// 화면의 큰 글씨: 원래 글자는 투명하게 두고, 같은 자리에 찍은 글자를 보여줌
+function stampText(element, style) {
+  const stamp = element.nextElementSibling;
+  const redraw = () => {
+    const lines = [...element.children].map(line =>
+      (line.classList.contains('erased') || element.classList.contains('erased') ? '' : line.textContent));
+    stamp.style.fontSize = element.style.fontSize;
+    if (!lines.some(Boolean)) {
+      stamp.width = stamp.height = 0;
+      return;
+    }
+    const image = inkText(lines, style, getComputedStyle(stamp).color);
+    stamp.width = image.width;
+    stamp.height = image.height;
+    stamp.style.width = `${image.width / EM}em`;
+    stamp.getContext('2d').drawImage(image, 0, 0);
+  };
+  new MutationObserver(redraw).observe(element, {
+    childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'],
+  });
+  document.fonts.addEventListener('loadingdone', redraw);
+  document.fonts.ready.then(redraw);
+  redraw();
+}
+
+/* ================================================================
+   10. 운세
+   ================================================================ */
+
 const LETTER_SPACING = -.02;
 const STORAGE_KEY = 'sheep2027';
 
@@ -845,7 +949,7 @@ function finishFortune() {
 }
 
 /* ================================================================
-   10. 저장 이미지 그리기
+   11. 저장 이미지 그리기
    ================================================================ */
 
 // 배경화면은 보는 사람의 휴대폰 화면 크기로, PC에서는 1320×2868로 만듦
@@ -873,12 +977,17 @@ function drawImage(width, format, { background, ink }) {
   pen.fillRect(0, 0, WIDTH + 1, imageHeight + 1);
   pen.fillStyle = ink;
 
-  const write = (text, x, y, size, weight) => {
+  const write = (text, x, y, size, weight, narrow = 1) => {
+    pen.save();
+    pen.translate(x, y);
+    pen.scale(narrow, 1);
     pen.font = `${weight} ${size}px ${FONT}`;
+    let offset = 0;
     for (const letter of text) {
-      pen.fillText(letter, x, y);
-      x += pen.measureText(letter).width + size * LETTER_SPACING;
+      pen.fillText(letter, offset, 0);
+      offset += pen.measureText(letter).width + size * LETTER_SPACING;
     }
+    pen.restore();
   };
 
   // Pick은 운세 화면 그대로, 나머지는 여백을 넓히고 글자와 양을 7% 작게
@@ -900,23 +1009,29 @@ function drawImage(width, format, { background, ink }) {
     300 - fontSize * (1.1 * (lines.length - 1) + .84) / 2,
   ][format];
 
-  lines.forEach((line, i) => write(line, margin - 1.4, textY + fontSize * (.94 + i * 1.1), fontSize, 700));
+  if (grain) {
+    const text = inkText(lines, FORTUNE_STYLE, ink);
+    const size = fontSize / EM;
+    pen.drawImage(text, margin - 1.4 - PAD * size, textY - PAD * size, text.width * size, text.height * size);
+  } else {
+    lines.forEach((line, i) => write(line, margin - 1.4, textY + fontSize * (.94 + i * 1.1), fontSize, 700));
+  }
 
   // 작은 글씨. 운세가 2027로 시작하면 2027은 뺌
   const name = 'The Red Sheep';
   const hasYear = hero.fortune.startsWith('2027');
   const label = hasYear ? name : `2027: ${name}`;
   if (format === PICK) {
-    write(label, margin, 28.6, 9.9, 600);
+    write(label, margin, 28.6, 9.9, 600, NARROW);
   } else if (format === WALLPAPER) {
-    write(label, margin, footY - 1, 10, 600);
+    write(label, margin, footY - 1, 10, 600, NARROW);
   } else if (hasYear) {
-    write(name, margin, 72, 10, 600);
+    write(name, margin, 72, 10, 600, NARROW);
   } else {
     pen.font = `600 10px ${FONT}`;
     const nameWidth = [...name].reduce((sum, letter) => sum + pen.measureText(letter).width - .2, .2);
-    write('2027', margin, 72, 10, 600);
-    write(name, WIDTH - margin - nameWidth, 72, 10, 600);
+    write('2027', margin, 72, 10, 600, NARROW);
+    write(name, WIDTH - margin - nameWidth * NARROW, 72, 10, 600, NARROW);
   }
 
   // 양: 오른쪽을 보게 뒤집어서 찍음
@@ -943,7 +1058,7 @@ const toFile = image => new Promise((resolve, reject) => {
 });
 
 /* ================================================================
-   11. 이미지 저장 화면
+   12. 이미지 저장 화면
    ================================================================ */
 
 const downloadEl = find('.download');
@@ -1076,7 +1191,7 @@ find('.close').onclick = () => {
 };
 
 /* ================================================================
-   12. 매 순간 움직이고 그리기
+   13. 매 순간 움직이고 그리기
    ================================================================ */
 
 function tick(time) {
@@ -1202,7 +1317,7 @@ function bounce(sheep) {
 }
 
 /* ================================================================
-   13. 시작
+   14. 시작
    ================================================================ */
 
 // 화면 크기에 맞춤. 높이가 많이 바뀌면 양을 다시 배치
@@ -1257,6 +1372,12 @@ function createMask(name) {
 Promise.all(IMAGE_NAMES.map(loadImage)).then(() => {
   createMask('sheep');
   createMask('lamb');
+  loadGrain();
+  if (grain) {
+    stage.classList.add('inked');
+    stampText(titleEl, TITLE_STYLE);
+    stampText(fortuneEl, FORTUNE_STYLE);
+  }
   new ResizeObserver(layout).observe(stage);
   requestAnimationFrame(tick);
 });

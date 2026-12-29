@@ -6,7 +6,7 @@
   <title>2027: The Red Sheep</title>
   <meta property="og:title" content="2027: The Red Sheep">
   <meta property="og:description" content="새해 복 많이 받으세요!">
-  <meta property="og:image" content="https://happyhangaday.github.io/redsheep/images/preview.png">
+  <meta property="og:image" content="https://happyhangaday.github.io/redsheep/images/preview.png?v=2">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:url" content="https://happyhangaday.github.io/redsheep/">
@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" rel="stylesheet">
-  <link href="style.css" rel="stylesheet">
+  <link href="style.css?v=2" rel="stylesheet">
 </head>
 <body>
   <main class="stage">
@@ -29,11 +29,13 @@
 
     <!-- 글자 -->
     <h1 class="title"><span>Pick</span><span>one</span><span>sheep.</span></h1>
+    <canvas class="ink" width="0" height="0" aria-hidden="true"></canvas>
     <div class="header">
       <span><b class="year">2027<i>:</i></b>The Red Sheep</span>
       <span class="byline">by Hanga</span>
     </div>
     <p class="fortune" aria-hidden="true"></p>
+    <canvas class="ink" width="0" height="0" aria-hidden="true"></canvas>
     <p class="sr-only" role="status"></p>
 
     <!-- 운세가 나온 뒤 버튼 -->
@@ -52,11 +54,11 @@
       </div>
       <div class="grid"></div>
       <p class="message" role="status"></p>
-      <button type="button" class="save-all">Save all 3</button>
+      <button type="button" class="save-all"><span>Save all 3</span></button>
     </section>
   </main>
 
-  <script src="fortunes.js"></script>
-  <script src="main.js"></script>
+  <script src="fortunes.js?v=2"></script>
+  <script src="main.js?v=2"></script>
 </body>
 </html>
