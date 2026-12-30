@@ -1065,12 +1065,12 @@ const downloadEl = find('.download');
 const gridEl = find('.grid');
 const messageEl = find('.message');
 const saveAllButton = find('.save-all');
-const outsideButton = find('.open-outside');
 const captureEl = find('.capture');
 
 // 안드로이드의 인스타, 카톡 같은 앱 안에서는 이미지 저장이 막혀 있음
 const { userAgent } = navigator;
-const isBlockedApp = /Android/i.test(userAgent)
+const isAndroid = /Android/i.test(userAgent);
+const isBlockedApp = isAndroid
   && /; wv\)|Instagram|Barcelona|FBAN|FBAV|KAKAOTALK|NAVER\(|Line\//i.test(userAgent);
 
 const SAVE_ICON = `
@@ -1088,7 +1088,6 @@ async function openDownload() {
 
   messageEl.textContent = '';
   saveAllButton.hidden = false;
-  outsideButton.hidden = true;
   forgetFortune();
   gridEl.className = 'grid';
   gridEl.replaceChildren(createTabs(), ...COLORS.map(createCard));
@@ -1135,8 +1134,10 @@ function createCard(color, i) {
   return card;
 }
 
-// 휴대폰은 공유 창으로, PC는 파일로 저장
-async function save(indexes) {
+// 아이폰은 공유 창으로, 안드로이드와 PC는 파일로 저장
+async function save(indexes, isRetry = false) {
+  if (isBlockedApp && !isRetry && openOutside(indexes)) return;
+
   let blobs;
   try {
     blobs = await Promise.all(indexes.map(i => files[i]));
@@ -1150,7 +1151,9 @@ async function save(indexes) {
     { type: 'image/png' },
   ));
 
-  if (isTouch) {
+  if (isBlockedApp) return showLarge(indexes, blobs);
+
+  if (isTouch && !isAndroid) {
     if (!navigator.canShare?.({ files: images })) return showLarge(indexes, blobs);
     try {
       await navigator.share({ files: images });
@@ -1178,7 +1181,7 @@ function showCheck(i) {
   setTimeout(() => card.classList.remove('saved'), 1800);
 }
 
-// 공유 창이 없는 브라우저: 크게 띄워서 길게 눌러 저장
+// 저장할 수 없는 브라우저: 크게 띄워서 길게 누르거나 캡처
 function showLarge(indexes, blobs) {
   gridEl.className = 'grid large';
   saveAllButton.hidden = true;
@@ -1191,17 +1194,10 @@ function showLarge(indexes, blobs) {
     if (isBlockedApp) image.onclick = () => showCapture(image.src, COLORS[i].background);
     return image;
   }));
-  if (isBlockedApp) showWayOut();
+  if (isBlockedApp) messageEl.textContent = '이미지를 눌러 크게 띄운 뒤 캡처해 주세요';
 }
 
-/* ---------- 저장이 막힌 앱: 보던 운세 그대로 크롬에서 열기 ---------- */
-
-function showWayOut() {
-  rememberFortune();
-  gridEl.classList.add('blocked');
-  outsideButton.hidden = false;
-  messageEl.textContent = '이 앱 안에서는 저장이 막혀 있어요\n크롬에서 열면 지금 운세 그대로 저장돼요';
-}
+/* ---------- 저장이 막힌 앱: 저장을 누르면 보던 운세 그대로 휴대폰의 기본 브라우저에서 열림 ---------- */
 
 // 주소 끝에 운세 번호와 이미지 종류를 적어 둠. 앱의 메뉴로 열어도 같은 운세가 나옴
 function rememberFortune() {
@@ -1213,21 +1209,33 @@ function forgetFortune() {
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 }
 
-outsideButton.onclick = () => {
+const TRIED_KEY = 'sheep2027-tried';
+const tried = {                              // 브라우저가 열리지 않았던 앱인지 기억
+  get() { try { return sessionStorage.getItem(TRIED_KEY) === '1'; } catch { return false; } },
+  set(value) { try { sessionStorage.setItem(TRIED_KEY, value ? '1' : '0'); } catch { /* 기억하지 못해도 괜찮음 */ } },
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) tried.set(false);     // 브라우저로 잘 넘어감
+});
+
+function openOutside(indexes) {
+  if (tried.get()) return false;
+  tried.set(true);
+  rememberFortune();
+
   const { href, host, pathname, search, hash } = location;
-  const isKakao = /KAKAOTALK/i.test(userAgent);
   // intent 주소에는 #을 한 번만 쓸 수 있어서, 운세 번호는 ?로 바꿔 보냄
   const query = `${search ? `${search}&` : '?'}open=${hash.slice(1)}`;
-  location.href = isKakao
+  location.href = /KAKAOTALK/i.test(userAgent)
     ? `kakaotalk://web/openExternal?url=${encodeURIComponent(href)}`
-    : `intent://${host}${pathname}${query}#Intent;scheme=https;package=com.android.chrome;end`;
+    : `intent://${host}${pathname}${query}#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end`;
 
-  // 열리지 않는 앱에서는 다른 방법을 알려줌
+  // 브라우저가 열리지 않으면 이미지를 크게 보여줌
   setTimeout(() => {
-    if (document.hidden || outsideButton.hidden) return;
-    messageEl.textContent = '안 열리면 ⋮ 메뉴에서 다른 브라우저로 열어 주세요\n이미지를 누르면 캡처하기 좋게 커져요';
-  }, 1500);
-};
+    if (tried.get() && !document.hidden && !downloadEl.hidden) save(indexes, true);
+  }, 2500);
+  return true;
+}
 
 function showCapture(src, background) {
   const image = new Image();
@@ -1239,7 +1247,7 @@ function showCapture(src, background) {
 }
 captureEl.onclick = () => { captureEl.hidden = true; };
 
-// 크롬에서 열렸을 때: 양을 다시 고르지 않고, 보던 운세의 저장 화면부터 보여줌
+// 브라우저에서 열렸을 때: 양을 다시 고르지 않고, 보던 운세의 저장 화면부터 보여줌
 function openRemembered() {
   const [, number, kind] = `${location.search}${location.hash}`.match(/sheep-(\d+)-([0-2])/) ?? [];
   const fortune = FORTUNES[number - 1];

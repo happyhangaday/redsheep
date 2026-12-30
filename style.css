@@ -170,8 +170,7 @@ svg {
 .actions,
 .tabs,
 .message,
-.save-all span,
-.open-outside span {
+.save-all span {
   transform: scaleX(.9);
 }
 
@@ -249,7 +248,6 @@ svg {
 
 .download[hidden],
 .save-all[hidden],
-.open-outside[hidden],
 .capture[hidden] {
   display: none;
 }
@@ -392,20 +390,8 @@ svg {
   width: 72%;
 }
 
-/* 저장이 막힌 앱 안: 한 장이면 안내 글까지 한 화면에 들어오게 */
-.grid.large.blocked {
-  padding-top: 1px;
-}
-
-.grid.large.blocked > :only-child {
-  width: auto;
-  max-width: 72%;
-  max-height: 100%;
-}
-
-.blocked + .message {
-  padding: 4cqw 0;
-  white-space: pre-line;
+.grid.large + .message {
+  padding-top: 4cqw;
 }
 
 /* 이미지만 화면에 꽉 차게 */
@@ -430,8 +416,7 @@ svg {
   text-align: center;
 }
 
-.save-all,
-.open-outside {
+.save-all {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -443,8 +428,7 @@ svg {
   transition: transform .3s cubic-bezier(.2, .7, .2, 1), box-shadow .3s;
 }
 
-.save-all:focus-visible,
-.open-outside:focus-visible {
+.save-all:focus-visible {
   outline-color: #161616;
   outline-offset: 2px;
 }
@@ -464,8 +448,7 @@ svg {
     color: #6d6b66;
   }
 
-  .save-all:hover,
-  .open-outside:hover {
+  .save-all:hover {
     box-shadow: 0 1px 1px rgba(90, 14, 8, .2), 0 9px 15px -10px rgba(90, 14, 8, .45);
     transform: translateY(-1px);
   }
@@ -475,8 +458,7 @@ svg {
   transform: translateY(-1px);
 }
 
-.save-all:active,
-.open-outside:active {
+.save-all:active {
   box-shadow: 0 1px 1px rgba(90, 14, 8, .25);
   transform: translateY(1px);
 }
